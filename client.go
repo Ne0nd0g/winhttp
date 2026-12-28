@@ -27,8 +27,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
-	"reflect"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -61,22 +62,46 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	slog.Debug("entering into *Client.Do function", "http.Request", fmt.Sprintf("%+v", req))
 	resp := http.Response{}
 
-	// Create the Windows HTTP session
-	hSession, err := WinHttpOpen(req.UserAgent(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "", "", WINHTTP_FLAG_NONE)
+	// Client only works with *http.Transport type
+	var transport *http.Transport
+	accessType, proxyName, proxyBypass := WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "", ""
+	if c.Transport == nil {
+		var ok bool
+		transport, ok = http.DefaultTransport.(*http.Transport)
+		if !ok || transport == nil {
+			return nil, fmt.Errorf("winhttp expect HTTP Client Transport of type *http.Transport but received: %T", http.DefaultTransport)
+		}
+	} else {
+		var ok bool
+		transport, ok = c.Transport.(*http.Transport)
+		if !ok || transport == nil {
+			return nil, fmt.Errorf("winhttp expect HTTP Client Transport of type *http.Transport but received: %T", c.Transport)
+		}
+		if transport.Proxy != nil {
+			proxyURL, err := transport.Proxy(req)
+			if err != nil {
+				// A callback error may contain proxy user-info; never echo it to the caller.
+				return nil, fmt.Errorf("winhttp proxy selection failed")
+			}
+			if proxyURL == nil {
+				accessType = WINHTTP_ACCESS_TYPE_NO_PROXY
+			} else {
+				proxyName, err = winHTTPProxyName(proxyURL)
+				if err != nil {
+					return nil, err
+				}
+				accessType = WINHTTP_ACCESS_TYPE_NAMED_PROXY
+				// Leave destination bypass behavior to native WinHTTP.
+			}
+		}
+	}
+
+	// Select the Windows route before opening the session.
+	hSession, err := WinHttpOpen(req.UserAgent(), accessType, proxyName, proxyBypass, WINHTTP_FLAG_NONE)
 	if err != nil {
 		return nil, err
 	}
 	defer WinHttpCloseHandle(hSession)
-
-	// See if the Client's transport type exists, if not, set it to the http package's DefaultTransport
-	if c.Transport == nil {
-		c.Transport = http.DefaultTransport
-	}
-	// Client only works with *http.Transport type
-	if reflect.TypeOf(c.Transport) != reflect.TypeOf(&http.Transport{}) {
-		return nil, fmt.Errorf("winhttp expect HTTP Client Transport of type *http.Transport but received: %T", c.Transport)
-	}
-	transport := c.Transport.(*http.Transport)
 
 	// Apply TLS configurations if any
 	if transport.TLSClientConfig != nil {
@@ -409,6 +434,38 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 
 	return &resp, nil
+}
+
+// winHTTPProxyName accepts the HTTP endpoint WinHttpOpen can use as a named
+// proxy. Errors deliberately omit the URL because it may contain credentials.
+func winHTTPProxyName(proxyURL *url.URL) (string, error) {
+	if proxyURL.Scheme != "http" || proxyURL.User != nil || proxyURL.Opaque != "" ||
+		proxyURL.Path != "" || proxyURL.RawPath != "" || proxyURL.RawQuery != "" ||
+		proxyURL.ForceQuery || proxyURL.Fragment != "" || proxyURL.RawFragment != "" {
+		return "", fmt.Errorf("winhttp proxy must be an unauthenticated HTTP endpoint")
+	}
+	host := proxyURL.Hostname()
+	if host == "" || strings.ContainsAny(proxyURL.Host, "@/\\?#;,%= \t\r\n\x00") {
+		return "", fmt.Errorf("winhttp proxy has an invalid host")
+	}
+	port := proxyURL.Port()
+	canonicalHost := host
+	if strings.Contains(host, ":") {
+		if net.ParseIP(host) == nil {
+			return "", fmt.Errorf("winhttp proxy has an invalid host")
+		}
+		canonicalHost = "[" + host + "]"
+	}
+	if port == "" && proxyURL.Host != canonicalHost || port != "" && proxyURL.Host != canonicalHost+":"+port {
+		return "", fmt.Errorf("winhttp proxy has an invalid port")
+	}
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", fmt.Errorf("winhttp proxy has an invalid port")
+		}
+	}
+	return proxyURL.Host, nil
 }
 
 // Get issues an HTTP GET request to the specified URL and returns an HTTP response

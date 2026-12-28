@@ -325,40 +325,40 @@ func WinHttpOpen(userAgent string, accessType int, proxy string, proxyBypass str
 		return 0, fmt.Errorf("winhttp WinHttpOpen(): there was an error converting the userAgent value '%s' to a UTF16 pointer: %s", userAgent, err)
 	}
 
-	dwAccessType := uint32(accessType)
+	pszProxyW, pszProxyBypassW, err := winHTTPProxyPointers(accessType, proxy, proxyBypass)
+	if err != nil {
+		return 0, err
+	}
+	return winHTTPOpen(pszAgentW, uint32(accessType), pszProxyW, pszProxyBypassW, flags)
+}
 
-	// Convert proxy and proxyBypass to a wide string
+// winHTTPProxyPointers converts optional strings at the native boundary.
+// WINHTTP_NO_PROXY_NAME and WINHTTP_NO_PROXY_BYPASS are NULL, not empty strings.
+func winHTTPProxyPointers(accessType int, proxy, proxyBypass string) (*uint16, *uint16, error) {
 	var pszProxyW *uint16
 	var pszProxyBypassW *uint16
 	if accessType != WINHTTP_ACCESS_TYPE_NAMED_PROXY {
-		p := uint16(WINHTTP_NO_PROXY_NAME)
-		pszProxyW = &p
-		slog.Debug("the access type was NOT set to WINHTTP_ACCESS_TYPE_NAMED_PROXY forcing proxy to be set to WINHTTP_NO_PROXY_NAME", "access type", accessType, "proxy", proxy)
-
-		b := uint16(WINHTTP_NO_PROXY_BYPASS)
-		pszProxyBypassW = &b
-		slog.Debug("the access type was NOT set to WINHTTP_ACCESS_TYPE_NAMED_PROXY forcing proxyBypass to be set to WINHTTP_NO_PROXY_BYPASS", "access type", accessType, "proxyBypass", proxyBypass)
-	} else {
+		return nil, nil, nil
+	}
+	var err error
+	if proxy != "" {
 		pszProxyW, err = windows.UTF16PtrFromString(proxy)
 		if err != nil {
 			slog.Error("there was an error converting proxy to a UTF16 pointer", "proxy", proxy, "error", err)
-			return 0, fmt.Errorf("winhttp WinHttpOpen(): there was an error converting the proxy value '%s' to a UTF16 pointer: %s", proxy, err)
-		}
-
-		if proxyBypass != "" {
-			pszProxyBypassW, err = windows.UTF16PtrFromString(proxyBypass)
-			if err != nil {
-				slog.Error("there was an error converting proxyBypass to a UTF16 pointer", "proxyBypass", proxyBypass, "error", err)
-				return 0, fmt.Errorf("winhttp WinHttpOpen(): there was an error converting the proxyBypass value '%s' to a UTF16 pointer: %s", proxyBypass, err)
-			}
-		} else {
-			b := uint16(WINHTTP_NO_PROXY_BYPASS)
-			pszProxyBypassW = &b
+			return nil, nil, fmt.Errorf("winhttp WinHttpOpen(): there was an error converting the proxy value '%s' to a UTF16 pointer: %s", proxy, err)
 		}
 	}
+	if proxyBypass != "" {
+		pszProxyBypassW, err = windows.UTF16PtrFromString(proxyBypass)
+		if err != nil {
+			slog.Error("there was an error converting proxyBypass to a UTF16 pointer", "proxyBypass", proxyBypass, "error", err)
+			return nil, nil, fmt.Errorf("winhttp WinHttpOpen(): there was an error converting the proxyBypass value '%s' to a UTF16 pointer: %s", proxyBypass, err)
+		}
+	}
+	return pszProxyW, pszProxyBypassW, nil
+}
 
-	dwFlags := flags
-
+func winHTTPOpen(pszAgentW *uint16, dwAccessType uint32, pszProxyW, pszProxyBypassW *uint16, dwFlags uint32) (windows.Handle, error) {
 	proc := winhttp.NewProc("WinHttpOpen")
 	// WINHTTPAPI HINTERNET WinHttpOpen(
 	//  [in, optional] LPCWSTR pszAgentW,

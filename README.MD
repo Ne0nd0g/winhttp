@@ -11,6 +11,32 @@ It is designed take in a [http.Request](https://pkg.go.dev/net/http#Request) and
 This library returns a custom `Client` that mimics the [http.Client](https://pkg.go.dev/net/http#Client) so that it can be a drop in replacement for the `http.Client`.
 This package's custom client also takes an [http.Transport](https://pkg.go.dev/net/http#Transport) structure in the `Transport` field to configure how the winhttp client is used.
 
+## Proxy selection (unreleased)
+
+With an explicit `*http.Transport`, `Client.Do` uses its `Proxy` callback to select
+an HTTP proxy for HTTP or HTTPS requests. A callback returning `nil` selects direct
+access. A nil transport or nil callback retains native Windows automatic proxy
+selection. Proxy authentication and proxy schemes other than `http` are unsupported.
+
+### Loopback destinations
+
+The client preserves native WinHTTP routing behavior. In tests on Windows Server
+2022 (build 20348), HTTP and HTTPS requests to a `127.0.0.1` origin went directly to
+that origin despite an explicitly selected proxy, both while the proxy was working
+and after it was closed. A separate HTTP comparison produced the same direct route
+with either a NULL bypass list or `<-loopback>`. An explicit proxy therefore does
+not guarantee that loopback requests will traverse it. Use a non-loopback
+destination when checking proxy routing.
+
+This concerns the **request destination**, not a proxy server listening on loopback;
+a loopback proxy endpoint can still serve requests for other destinations.
+
+[WinINet documents implicit loopback bypass and the `<-loopback>` macro](https://learn.microsoft.com/en-us/windows/win32/api/wininet/nf-wininet-internetopenw).
+[WinHTTP's `WinHttpOpen` reference](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpopen)
+does not specify equivalent loopback behavior for a named proxy. The observation
+above is limited to the tested Windows build; this wrapper does not promise WinINet
+parity or override Windows loopback handling.
+
 ## Logging
 
 This package uses the [log/slog](https://pkg.go.dev/log/slog) package for logging. 
