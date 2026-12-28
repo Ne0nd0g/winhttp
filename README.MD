@@ -11,7 +11,7 @@ It is designed take in a [http.Request](https://pkg.go.dev/net/http#Request) and
 This library returns a custom `Client` that mimics the [http.Client](https://pkg.go.dev/net/http#Client) so that it can be a drop in replacement for the `http.Client`.
 This package's custom client also takes an [http.Transport](https://pkg.go.dev/net/http#Transport) structure in the `Transport` field to configure how the winhttp client is used.
 
-## Proxy selection (unreleased)
+## Proxy selection
 
 With an explicit `*http.Transport`, `Client.Do` uses its `Proxy` callback to select
 an HTTP proxy for HTTP or HTTPS requests. A callback returning `nil` selects direct
