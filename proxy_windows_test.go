@@ -91,7 +91,7 @@ func TestProxyRouting(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		for key, values := range response.Header {
 			for _, value := range values {
 				w.Header().Add(key, value)
@@ -355,8 +355,8 @@ func newLoopbackProxy(t *testing.T, origin *httptest.Server) (*httptest.Server, 
 				_ = upstream.Close()
 				return
 			}
-			defer client.Close()
-			defer upstream.Close()
+			defer func() { _ = client.Close() }()
+			defer func() { _ = upstream.Close() }()
 			_ = client.SetDeadline(time.Now().Add(5 * time.Second))
 			_ = upstream.SetDeadline(time.Now().Add(5 * time.Second))
 			_, _ = client.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
@@ -372,7 +372,7 @@ func newLoopbackProxy(t *testing.T, origin *httptest.Server) (*httptest.Server, 
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		w.WriteHeader(response.StatusCode)
 		_, _ = io.Copy(w, response.Body)
 	}))
@@ -391,7 +391,7 @@ func TestProxyNilCallbackMeansDirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, _ := io.ReadAll(response.Body)
 	if string(body) != "direct" {
 		t.Fatalf("direct response=%q", body)

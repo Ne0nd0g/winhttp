@@ -21,7 +21,6 @@ package winhttp
 
 import (
 	"encoding/binary"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -150,5 +149,5 @@ func TestWinHttpOpenBypassComparison(t *testing.T) {
 				proxyHits.Load()-beforeProxy, originHits.Load()-beforeOrigin, body, requestErr)
 		}
 	}
-	t.Log(fmt.Sprintf("comparison destination=%s proxy=%s (generated fixture endpoints only)", origin.URL, proxyName))
+	t.Logf("comparison destination=%s proxy=%s (generated fixture endpoints only)", origin.URL, proxyName)
 }

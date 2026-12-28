@@ -1,5 +1,5 @@
 module github.com/Ne0nd0g/winhttp
 
-go 1.27.0
+go 1.27.5
 
 require golang.org/x/sys v0.48.0
