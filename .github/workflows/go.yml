@@ -99,4 +99,5 @@ jobs:
         #   G115 - integer overflow on conversion (repo-wide, matches the Merlin template)
         #   G103 - "use of unsafe calls"; this package IS a Windows syscall wrapper, so
         #          unsafe.Pointer is intrinsic to every API call and cannot be removed.
-        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.0 -exclude G103,G115 ./...
+        # Keep the scanner's package reader compatible with the selected Go toolchain.
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -exclude G103,G115 ./...
